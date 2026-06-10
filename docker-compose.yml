@@ -1,0 +1,125 @@
+version: "3.9"
+
+services:
+
+  # ─────────────────────────────────────────
+  # MongoDB - Base de datos principal
+  # ─────────────────────────────────────────
+  mongo:
+    image: mongo:7.0
+    container_name: mongo-airports
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - airport-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ─────────────────────────────────────────
+  # Redis GEO - Ubicación geoespacial
+  # ─────────────────────────────────────────
+  redis-geo:
+    image: redis:7.2-alpine
+    container_name: redis-geo
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    volumes:
+      - redis_geo_data:/data
+    networks:
+      - airport-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ─────────────────────────────────────────
+  # Redis Popularidad - Ranking ZSET
+  # ─────────────────────────────────────────
+  redis-pop:
+    image: redis:7.2-alpine
+    container_name: redis-pop
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    volumes:
+      - redis_pop_data:/data
+    networks:
+      - airport-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ─────────────────────────────────────────
+  # Backend - API REST Node.js
+  # ─────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: airport-backend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      MONGO_URI: mongodb://mongo:27017/airport_db
+      REDIS_GEO_HOST: redis-geo
+      REDIS_GEO_PORT: 6379
+      REDIS_POP_HOST: redis-pop
+      REDIS_POP_PORT: 6379
+      PORT: 3000
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis-geo:
+        condition: service_healthy
+      redis-pop:
+        condition: service_healthy
+    networks:
+      - airport-net
+
+  # ─────────────────────────────────────────
+  # Frontend - Leaflet.js + Nginx
+  # ─────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: airport-frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    networks:
+      - airport-net
+
+# ─────────────────────────────────────────
+# Volúmenes persistentes
+# ─────────────────────────────────────────
+volumes:
+  mongo_data:
+    driver: local
+  redis_geo_data:
+    driver: local
+  redis_pop_data:
+    driver: local
+
+# ─────────────────────────────────────────
+# Red interna
+# ─────────────────────────────────────────
+networks:
+  airport-net:
+    driver: bridge

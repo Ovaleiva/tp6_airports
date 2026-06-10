@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AeroMap — Gestión de Aeropuertos</title>
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #0a0e1a;
+      --surface: #111827;
+      --surface2: #1a2235;
+      --border: #1e2d45;
+      --accent: #00d4ff;
+      --accent2: #ff6b35;
+      --text: #e8f0fe;
+      --text-dim: #7a8fa6;
+      --success: #00e676;
+      --danger: #ff3d71;
+      --radius: 10px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Syne', sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 20px; height: 58px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; z-index: 1000; position: relative; }
+    .logo { display: flex; align-items: center; gap: 10px; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.5px; }
+    .logo-icon { width: 32px; height: 32px; background: linear-gradient(135deg, var(--accent), #0057ff); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1rem; }
+    .logo span { color: var(--accent); }
+    nav { display: flex; gap: 6px; }
+    .nav-btn { background: transparent; border: 1px solid var(--border); color: var(--text-dim); padding: 6px 14px; border-radius: var(--radius); cursor: pointer; font-family: 'Syne', sans-serif; font-size: 0.8rem; font-weight: 600; transition: all 0.2s; }
+    .nav-btn:hover, .nav-btn.active { background: var(--accent); border-color: var(--accent); color: #000; }
+    .main { display: flex; flex: 1; overflow: hidden; }
+    .sidebar { width: 340px; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden; }
+    .sidebar-header { padding: 16px; border-bottom: 1px solid var(--border); }
+    .sidebar-header h2 { font-size: 0.75rem; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--text-dim); margin-bottom: 10px; }
+    .search-box { display: flex; gap: 8px; }
+    .search-box input { flex: 1; background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: var(--radius); font-family: 'Space Mono', monospace; font-size: 0.8rem; outline: none; transition: border-color 0.2s; }
+    .search-box input:focus { border-color: var(--accent); }
+    .search-box input::placeholder { color: var(--text-dim); }
+    .btn { background: var(--accent); color: #000; border: none; padding: 8px 14px; border-radius: var(--radius); cursor: pointer; font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.8rem; transition: opacity 0.2s, transform 0.1s; }
+    .btn:hover { opacity: 0.85; }
+    .btn:active { transform: scale(0.97); }
+    .btn-danger { background: var(--danger); }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-dim); }
+    .btn-outline:hover { border-color: var(--accent); color: var(--accent); background: transparent; }
+    .airport-list { flex: 1; overflow-y: auto; padding: 8px; }
+    .airport-list::-webkit-scrollbar { width: 4px; }
+    .airport-list::-webkit-scrollbar-track { background: transparent; }
+    .airport-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    .airport-item { padding: 10px 12px; border-radius: var(--radius); cursor: pointer; display: flex; align-items: center; gap: 12px; transition: background 0.15s; border: 1px solid transparent; }
+    .airport-item:hover { background: var(--surface2); border-color: var(--border); }
+    .airport-item.selected { background: rgba(0,212,255,0.08); border-color: var(--accent); }
+    .iata-badge { background: var(--surface2); border: 1px solid var(--border); color: var(--accent); font-family: 'Space Mono', monospace; font-size: 0.75rem; font-weight: 700; padding: 4px 8px; border-radius: 6px; min-width: 46px; text-align: center; flex-shrink: 0; }
+    .airport-info { flex: 1; min-width: 0; }
+    .airport-info .a-name { font-size: 0.82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .airport-info .a-city { font-size: 0.72rem; color: var(--text-dim); margin-top: 2px; }
+    .sidebar-footer { padding: 12px 16px; border-top: 1px solid var(--border); }
+    .stats-bar { display: flex; gap: 12px; }
+    .stat { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; text-align: center; }
+    .stat .s-val { font-family: 'Space Mono', monospace; font-size: 1.1rem; font-weight: 700; color: var(--accent); }
+    .stat .s-lbl { font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+    #map { flex: 1; z-index: 1; }
+    .panel { width: 320px; background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden; transition: width 0.3s ease; }
+    .panel.collapsed { width: 0; overflow: hidden; }
+    .panel-header { padding: 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .panel-header h3 { font-size: 0.85rem; font-weight: 700; }
+    .close-btn { background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 1.1rem; line-height: 1; }
+    .close-btn:hover { color: var(--text); }
+    .panel-body { flex: 1; overflow-y: auto; padding: 16px; }
+    .panel-body::-webkit-scrollbar { width: 4px; }
+    .panel-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    .detail-iata { font-family: 'Space Mono', monospace; font-size: 2.5rem; font-weight: 700; color: var(--accent); line-height: 1; margin-bottom: 4px; }
+    .detail-name { font-size: 0.9rem; font-weight: 600; color: var(--text); margin-bottom: 12px; line-height: 1.3; }
+    .detail-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.8rem; }
+    .detail-row:last-child { border-bottom: none; }
+    .detail-row .lbl { color: var(--text-dim); }
+    .detail-row .val { font-family: 'Space Mono', monospace; color: var(--text); font-size: 0.75rem; }
+    .detail-actions { display: flex; gap: 8px; margin-top: 16px; }
+    .detail-actions .btn { flex: 1; padding: 10px; font-size: 0.8rem; }
+    .geo-form { display: flex; flex-direction: column; gap: 10px; }
+    .form-group label { display: block; font-size: 0.7rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+    .form-group input { width: 100%; background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 8px 10px; border-radius: var(--radius); font-family: 'Space Mono', monospace; font-size: 0.8rem; outline: none; }
+    .form-group input:focus { border-color: var(--accent); }
+    .popular-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .popular-item:last-child { border-bottom: none; }
+    .rank { font-family: 'Space Mono', monospace; font-size: 0.7rem; color: var(--text-dim); min-width: 20px; }
+    .pop-visits { margin-left: auto; font-family: 'Space Mono', monospace; font-size: 0.75rem; color: var(--accent2); font-weight: 700; }
+    .add-form { display: flex; flex-direction: column; gap: 10px; }
+    #toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface2); border: 1px solid var(--border); border-left: 3px solid var(--accent); color: var(--text); padding: 12px 18px; border-radius: var(--radius); font-size: 0.82rem; z-index: 9999; transform: translateX(120%); transition: transform 0.3s ease; max-width: 280px; }
+    #toast.show { transform: translateX(0); }
+    #toast.error { border-left-color: var(--danger); }
+    .loading { display: none; position: absolute; inset: 0; background: rgba(10,14,26,0.7); z-index: 500; align-items: center; justify-content: center; font-size: 0.85rem; color: var(--text-dim); letter-spacing: 2px; }
+    .loading.show { display: flex; }
+    .leaflet-tile { filter: brightness(0.6) saturate(0.7) hue-rotate(185deg); }
+    .marker-cluster-small { background-color: rgba(0, 212, 255, 0.25); }
+    .marker-cluster-small div { background-color: rgba(0, 212, 255, 0.6); color: #000; font-weight: 700; }
+    .marker-cluster-medium { background-color: rgba(255, 107, 53, 0.25); }
+    .marker-cluster-medium div { background-color: rgba(255, 107, 53, 0.6); color: #000; font-weight: 700; }
+    .marker-cluster-large { background-color: rgba(255, 61, 113, 0.25); }
+    .marker-cluster-large div { background-color: rgba(255, 61, 113, 0.6); color: #fff; font-weight: 700; }
+    .section-title { font-size: 0.7rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 2px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .empty-state { text-align: center; padding: 30px 0; color: var(--text-dim); font-size: 0.82rem; }
+    .empty-state .icon { font-size: 2rem; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">✈</div>
+    Aero<span>Map</span>
+  </div>
+  <nav>
+    <button class="nav-btn active" onclick="showPanel('detail')">Mapa</button>
+    <button class="nav-btn" onclick="openNearby()">Cercanos</button>
+    <button class="nav-btn" onclick="openPopular()">Populares</button>
+    <button class="nav-btn" onclick="openAdd()">+ Agregar</button>
+  </nav>
+</header>
+
+<div class="main" style="position:relative;">
+  <div class="loading" id="loading">⏳ Cargando...</div>
+
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h2>Aeropuertos</h2>
+      <div class="search-box">
+        <input id="searchInput" type="text" placeholder="Buscar IATA o ciudad..." oninput="filterList()" />
+      </div>
+    </div>
+    <div class="airport-list" id="airportList">
+      <div class="empty-state"><div class="icon">📡</div>Conectando...</div>
+    </div>
+    <div class="sidebar-footer">
+      <div class="stats-bar">
+        <div class="stat"><div class="s-val" id="totalCount">—</div><div class="s-lbl">Aeropuertos</div></div>
+        <div class="stat"><div class="s-val" id="clusterCount">—</div><div class="s-lbl">En mapa</div></div>
+      </div>
+    </div>
+  </aside>
+
+  <div id="map"></div>
+
+  <aside class="panel" id="rightPanel">
+    <div class="panel-header">
+      <h3 id="panelTitle">Detalle</h3>
+      <button class="close-btn" onclick="closePanel()">✕</button>
+    </div>
+    <div class="panel-body" id="panelBody">
+      <div class="empty-state"><div class="icon">🗺</div>Seleccioná un aeropuerto</div>
+    </div>
+  </aside>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+
+<script>
+  const API = window.API_BASE || "http://localhost:3000";
+
+  const map = L.map("map", { zoomControl: true }).setView([20, 0], 2);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a>',
+    maxZoom: 19,
+  }).addTo(map);
+
+  const clusterGroup = L.markerClusterGroup({
+    spiderfyOnMaxZoom: true,
+    showCoverageOnHover: false,
+    zoomToBoundsOnClick: true,
+    maxClusterRadius: 60,
+  });
+  map.addLayer(clusterGroup);
+
+  function makeIcon(code) {
+    return L.divIcon({
+      className: "",
+      html: `<div style="background:linear-gradient(135deg,#00d4ff,#0057ff);color:#000;font-family:'Space Mono',monospace;font-size:9px;font-weight:700;padding:3px 5px;border-radius:5px;border:1.5px solid rgba(255,255,255,0.3);white-space:nowrap;box-shadow:0 2px 8px rgba(0,212,255,0.4);cursor:pointer;">${code}</div>`,
+      iconAnchor: [18, 12],
+    });
+  }
+
+  let allAirports = [];
+  let markers = {};
+  let selectedIata = null;
+  let nearbyCircle = null;
+
+  async function apiFetch(path, opts = {}) {
+    const res = await fetch(API + path, { headers: { "Content-Type": "application/json" }, ...opts });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Error en la API");
+    return data;
+  }
+
+  async function loadAirports() {
+    showLoading(true);
+    try {
+      allAirports = await apiFetch("/airports");
+      renderList(allAirports);
+      renderMarkers(allAirports);
+      document.getElementById("totalCount").textContent = allAirports.length;
+      document.getElementById("clusterCount").textContent = allAirports.length;
+    } catch (e) {
+      toast("Error al cargar aeropuertos: " + e.message, true);
+    } finally {
+      showLoading(false);
+    }
+  }
+
+  function renderList(airports) {
+    const list = document.getElementById("airportList");
+    if (airports.length === 0) {
+      list.innerHTML = '<div class="empty-state"><div class="icon">🔍</div>Sin resultados</div>';
+      return;
+    }
+    list.innerHTML = airports.map(a => `
+      <div class="airport-item ${selectedIata === a.iata_faa ? 'selected' : ''}" onclick="selectAirport('${a.iata_faa}')">
+        <div class="iata-badge">${a.iata_faa}</div>
+        <div class="airport-info">
+          <div class="a-name">${a.name}</div>
+          <div class="a-city">${a.city}</div>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function renderMarkers(airports) {
+    clusterGroup.clearLayers();
+    markers = {};
+    airports.forEach(a => {
+      if (!a.lat || !a.lng || !a.iata_faa) return;
+      const marker = L.marker([a.lat, a.lng], { icon: makeIcon(a.iata_faa) });
+      marker.on("click", () => selectAirport(a.iata_faa));
+      clusterGroup.addLayer(marker);
+      markers[a.iata_faa] = marker;
+    });
+  }
+
+  function filterList() {
+    const q = document.getElementById("searchInput").value.toLowerCase();
+    const filtered = allAirports.filter(a =>
+      (a.iata_faa || "").toLowerCase().includes(q) ||
+      (a.city || "").toLowerCase().includes(q) ||
+      (a.name || "").toLowerCase().includes(q) ||
+      (a.icao || "").toLowerCase().includes(q)
+    );
+    renderList(filtered);
+  }
+
+  async function selectAirport(iata) {
+    selectedIata = iata;
+    showLoading(true);
+    try {
+      const a = await apiFetch(`/airports/${iata}`);
+      showDetailPanel(a);
+      if (markers[iata]) {
+        map.flyTo([a.lat, a.lng], 6, { duration: 1.2 });
+        clusterGroup.zoomToShowLayer(markers[iata], () => {});
+      }
+      document.querySelectorAll(".airport-item").forEach(el => el.classList.remove("selected"));
+      document.querySelectorAll(".airport-item").forEach(el => {
+        if (el.querySelector(".iata-badge")?.textContent === iata) el.classList.add("selected");
+      });
+    } catch (e) {
+      toast("Error: " + e.message, true);
+    } finally {
+      showLoading(false);
+    }
+  }
+
+  function showDetailPanel(a) {
+    document.getElementById("panelTitle").textContent = "Detalle del Aeropuerto";
+    document.getElementById("panelBody").innerHTML = `
+      <div class="detail-iata">${a.iata_faa}</div>
+      <div class="detail-name">${a.name}</div>
+      <div class="detail-row"><span class="lbl">Ciudad</span><span class="val">${a.city}</span></div>
+      <div class="detail-row"><span class="lbl">ICAO</span><span class="val">${a.icao || '—'}</span></div>
+      <div class="detail-row"><span class="lbl">Altitud</span><span class="val">${a.alt != null ? a.alt + ' ft' : '—'}</span></div>
+      <div class="detail-row"><span class="lbl">Latitud</span><span class="val">${a.lat.toFixed(4)}</span></div>
+      <div class="detail-row"><span class="lbl">Longitud</span><span class="val">${a.lng.toFixed(4)}</span></div>
+      ${a.tz ? `<div class="detail-row"><span class="lbl">Zona horaria</span><span class="val">${a.tz}</span></div>` : ""}
+      <div class="detail-actions">
+        <button class="btn btn-outline" onclick="openEdit('${a.iata_faa}')">✏ Editar</button>
+        <button class="btn btn-danger" onclick="deleteAirport('${a.iata_faa}')">🗑 Eliminar</button>
+      </div>
+    `;
+    document.getElementById("rightPanel").classList.remove("collapsed");
+  }
+
+  function showPanel() { document.getElementById("rightPanel").classList.remove("collapsed"); }
+
+  function closePanel() {
+    document.getElementById("rightPanel").classList.add("collapsed");
+    selectedIata = null;
+    document.querySelectorAll(".airport-item").forEach(el => el.classList.remove("selected"));
+    if (nearbyCircle) { map.removeLayer(nearbyCircle); nearbyCircle = null; }
+  }
+
+  function openNearby() {
+    document.getElementById("panelTitle").textContent = "Búsqueda por Cercanía";
+    document.getElementById("panelBody").innerHTML = `
+      <div class="section-title">🌍 GEORADIUS</div>
+      <div class="geo-form">
+        <div class="form-group"><label>Latitud</label><input type="number" id="gLat" step="any" placeholder="-34.5592" /></div>
+        <div class="form-group"><label>Longitud</label><input type="number" id="gLng" step="any" placeholder="-58.4156" /></div>
+        <div class="form-group"><label>Radio (km)</label><input type="number" id="gRadius" value="500" min="1" /></div>
+        <button class="btn" onclick="searchNearby()" style="margin-top:4px;">🔍 Buscar</button>
+        <p style="font-size:0.72rem;color:var(--text-dim);margin-top:4px;">Tip: hacé clic en el mapa para capturar coordenadas.</p>
+      </div>
+      <div id="nearbyResults" style="margin-top:16px;"></div>
+    `;
+    document.getElementById("rightPanel").classList.remove("collapsed");
+    map.once("click", e => {
+      document.getElementById("gLat").value = e.latlng.lat.toFixed(5);
+      document.getElementById("gLng").value = e.latlng.lng.toFixed(5);
+      toast("📍 Coordenadas capturadas del mapa");
+    });
+  }
+
+  async function searchNearby() {
+    const lat = document.getElementById("gLat").value;
+    const lng = document.getElementById("gLng").value;
+    const radius = document.getElementById("gRadius").value;
+    if (!lat || !lng || !radius) { toast("Completá todos los campos", true); return; }
+    try {
+      const data = await apiFetch(`/airports/nearby?lat=${lat}&lng=${lng}&radius=${radius}`);
+      if (nearbyCircle) map.removeLayer(nearbyCircle);
+      nearbyCircle = L.circle([parseFloat(lat), parseFloat(lng)], {
+        radius: parseFloat(radius) * 1000,
+        color: "#00d4ff", fillColor: "#00d4ff", fillOpacity: 0.05, weight: 1.5, dashArray: "6,4",
+      }).addTo(map);
+      map.fitBounds(nearbyCircle.getBounds());
+      document.getElementById("nearbyResults").innerHTML = `
+        <div class="section-title">✅ ${data.count} resultado(s) en ${radius}km</div>
+        ${data.airports.map(a => `
+          <div class="airport-item" onclick="selectAirport('${a.iata_faa}')">
+            <div class="iata-badge">${a.iata_faa}</div>
+            <div class="airport-info">
+              <div class="a-name">${a.name}</div>
+              <div class="a-city">${a.city}</div>
+            </div>
+          </div>
+        `).join("") || '<div class="empty-state">Sin aeropuertos en ese radio</div>'}
+      `;
+    } catch (e) { toast("Error: " + e.message, true); }
+  }
+
+  async function openPopular() {
+    document.getElementById("panelTitle").textContent = "Aeropuertos Populares";
+    document.getElementById("panelBody").innerHTML = `<div class="empty-state"><div class="icon">⏳</div>Cargando...</div>`;
+    document.getElementById("rightPanel").classList.remove("collapsed");
+    try {
+      const popular = await apiFetch("/airports/popular?limit=15");
+      if (popular.length === 0) {
+        document.getElementById("panelBody").innerHTML = `
+          <div class="section-title">🏆 TOP VISITADOS (Redis ZSET)</div>
+          <div class="empty-state"><div class="icon">📊</div>Aún no hay visitas.<br>Hacé clic en aeropuertos del mapa.</div>
+        `;
+        return;
+      }
+      document.getElementById("panelBody").innerHTML = `
+        <div class="section-title">🏆 TOP VISITADOS (Redis ZSET)</div>
+        ${popular.map((a, i) => `
+          <div class="popular-item" onclick="selectAirport('${a.iata_faa}')" style="cursor:pointer">
+            <div class="rank">#${i + 1}</div>
+            <div class="iata-badge" style="font-size:0.7rem">${a.iata_faa}</div>
+            <div class="airport-info"><div class="a-name" style="font-size:0.78rem">${a.city}</div></div>
+            <div class="pop-visits">${a.visits} vis.</div>
+          </div>
+        `).join("")}
+        <p style="font-size:0.7rem;color:var(--text-dim);margin-top:12px;">TTL: 24h desde último acceso</p>
+      `;
+    } catch (e) { toast("Error: " + e.message, true); }
+  }
+
+  function openAdd() {
+    document.getElementById("panelTitle").textContent = "Agregar Aeropuerto";
+    document.getElementById("panelBody").innerHTML = `
+      <div class="section-title">➕ NUEVO AEROPUERTO</div>
+      <div class="add-form">
+        <div class="form-group"><label>Código IATA *</label><input type="text" id="aIata" maxlength="3" placeholder="EZE" style="text-transform:uppercase" /></div>
+        <div class="form-group"><label>ICAO</label><input type="text" id="aIcao" maxlength="4" placeholder="SAEZ" /></div>
+        <div class="form-group"><label>Nombre *</label><input type="text" id="aName" placeholder="Nombre del aeropuerto" /></div>
+        <div class="form-group"><label>Ciudad *</label><input type="text" id="aCity" placeholder="Buenos Aires, Argentina" /></div>
+        <div class="form-group"><label>Latitud *</label><input type="number" id="aLat" step="any" placeholder="-34.8222" /></div>
+        <div class="form-group"><label>Longitud *</label><input type="number" id="aLng" step="any" placeholder="-58.5358" /></div>
+        <div class="form-group"><label>Altitud (ft)</label><input type="number" id="aAlt" placeholder="20" /></div>
+        <div class="form-group"><label>Zona horaria</label><input type="text" id="aTz" placeholder="America/Argentina/Buenos_Aires" /></div>
+        <button class="btn" onclick="addAirport()" style="margin-top:4px;">✈ Crear Aeropuerto</button>
+        <p style="font-size:0.72rem;color:var(--text-dim);">Tip: hacé clic en el mapa para capturar lat/lng.</p>
+      </div>
+    `;
+    document.getElementById("rightPanel").classList.remove("collapsed");
+    map.once("click", e => {
+      document.getElementById("aLat").value = e.latlng.lat.toFixed(5);
+      document.getElementById("aLng").value = e.latlng.lng.toFixed(5);
+      toast("📍 Coordenadas capturadas del mapa");
+    });
+  }
+
+  async function addAirport() {
+    const body = {
+      iata_faa: document.getElementById("aIata").value.trim().toUpperCase(),
+      icao: document.getElementById("aIcao").value.trim().toUpperCase(),
+      name: document.getElementById("aName").value.trim(),
+      city: document.getElementById("aCity").value.trim(),
+      lat: parseFloat(document.getElementById("aLat").value),
+      lng: parseFloat(document.getElementById("aLng").value),
+      alt: parseInt(document.getElementById("aAlt").value) || 0,
+      tz: document.getElementById("aTz").value.trim(),
+    };
+    if (!body.iata_faa || !body.name || !body.city || isNaN(body.lat) || isNaN(body.lng)) {
+      toast("Completá los campos obligatorios (*)", true); return;
+    }
+    try {
+      await apiFetch("/airports", { method: "POST", body: JSON.stringify(body) });
+      toast(`✅ Aeropuerto ${body.iata_faa} creado`);
+      await loadAirports();
+      closePanel();
+    } catch (e) { toast("Error: " + e.message, true); }
+  }
+
+  function openEdit(iata) {
+    const a = allAirports.find(x => x.iata_faa === iata);
+    if (!a) return;
+    document.getElementById("panelTitle").textContent = "Editar Aeropuerto";
+    document.getElementById("panelBody").innerHTML = `
+      <div class="section-title">✏ EDITANDO ${iata}</div>
+      <div class="add-form">
+        <div class="form-group"><label>Nombre</label><input type="text" id="eeName" value="${a.name}" /></div>
+        <div class="form-group"><label>Ciudad</label><input type="text" id="eeCity" value="${a.city}" /></div>
+        <div class="form-group"><label>ICAO</label><input type="text" id="eeIcao" value="${a.icao || ''}" /></div>
+        <div class="form-group"><label>Latitud</label><input type="number" id="eeLat" step="any" value="${a.lat}" /></div>
+        <div class="form-group"><label>Longitud</label><input type="number" id="eeLng" step="any" value="${a.lng}" /></div>
+        <div class="form-group"><label>Altitud (ft)</label><input type="number" id="eeAlt" value="${a.alt || 0}" /></div>
+        <div class="form-group"><label>Zona horaria</label><input type="text" id="eeTz" value="${a.tz || ''}" /></div>
+        <div style="display:flex;gap:8px;margin-top:4px;">
+          <button class="btn" onclick="saveEdit('${iata}')" style="flex:1">💾 Guardar</button>
+          <button class="btn btn-outline" onclick="selectAirport('${iata}')" style="flex:1">Cancelar</button>
+        </div>
+      </div>
+    `;
+  }
+
+  async function saveEdit(iata) {
+    const body = {
+      name: document.getElementById("eeName").value.trim(),
+      city: document.getElementById("eeCity").value.trim(),
+      icao: document.getElementById("eeIcao").value.trim(),
+      lat: parseFloat(document.getElementById("eeLat").value),
+      lng: parseFloat(document.getElementById("eeLng").value),
+      alt: parseInt(document.getElementById("eeAlt").value) || 0,
+      tz: document.getElementById("eeTz").value.trim(),
+    };
+    try {
+      await apiFetch(`/airports/${iata}`, { method: "PUT", body: JSON.stringify(body) });
+      toast(`✅ Aeropuerto ${iata} actualizado`);
+      await loadAirports();
+      await selectAirport(iata);
+    } catch (e) { toast("Error: " + e.message, true); }
+  }
+
+  async function deleteAirport(iata) {
+    if (!confirm(`¿Eliminar el aeropuerto ${iata}? Esta acción no se puede deshacer.`)) return;
+    try {
+      await apiFetch(`/airports/${iata}`, { method: "DELETE" });
+      toast(`🗑 Aeropuerto ${iata} eliminado`);
+      closePanel();
+      await loadAirports();
+    } catch (e) { toast("Error: " + e.message, true); }
+  }
+
+  function showLoading(show) { document.getElementById("loading").classList.toggle("show", show); }
+
+  let toastTimer;
+  function toast(msg, isError = false) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.className = "show" + (isError ? " error" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.className = ""; }, 3000);
+  }
+
+  loadAirports();
+</script>
+</body>
+</html>
